@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EV Şarj İstasyonu Analiz Platformu</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            padding: 20px;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        body::before {
+            content: "EVCSDS";
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: rgba(255, 255, 255, 0.06);
+            font-size: clamp(5rem, 18vw, 16rem);
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            pointer-events: none;
+            mix-blend-mode: soft-light;
+            transform: translateY(120px) rotate(-12deg);
+            z-index: 0;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 1;
+        }
+
+        header {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+            text-align: center;
+        }
+
+        header h1 {
+            color: #0066cc;
+            margin-bottom: 10px;
+            font-size: 2.2em;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+
+        header p {
+            color: #666;
+            font-size: 1.1em;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+            align-items: start;
+            transition: all 0.35s ease;
+        }
+
+        .grid.has-active {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: flex-start;
+        }
+
+        .card {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+            transition: flex 0.45s ease, flex-basis 0.45s ease, max-width 0.45s ease, transform 0.3s, box-shadow 0.3s, opacity 0.3s;
+            cursor: pointer;
+            min-width: 0;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .grid.has-active .card {
+            flex: 1 1 90px;
+            max-width: 120px;
+            opacity: 0.82;
+            transform: scale(0.96);
+        }
+
+        .grid.has-active .card.active {
+            flex: 7 1 640px;
+            max-width: none;
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .grid.has-active .card:not(.active) .card-header {
+            min-height: 96px;
+            padding: 12px 10px;
+            font-size: 0.78em;
+            gap: 8px;
+            align-items: flex-start;
+        }
+
+        .grid.has-active .card:not(.active) .card-header span:first-child {
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical;
+            white-space: normal;
+            overflow: hidden;
+        }
+
+        .card-header {
+            background: #003d99;
+            color: white;
+            padding: 18px 20px;
+            font-weight: 600;
+            font-size: 1em;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-left: 4px solid #0066cc;
+        }
+
+        .card-icon {
+            font-size: 1.3em;
+            margin-right: 10px;
+        }
+
+        .card-content {
+            padding: 20px;
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.3s ease-out;
+        }
+
+        .card.active .card-content {
+            max-height: 1800px;
+        }
+
+        .card-content ul {
+            list-style: none;
+            margin-top: 10px;
+        }
+
+        .card-content li {
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+            color: #333;
+            font-size: 0.95em;
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+        }
+
+        .card-content li:before {
+            content: "";
+            width: 16px;
+            height: 16px;
+            border: 2px solid #0066cc;
+            border-radius: 3px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 16px;
+            color: #0066cc;
+            font-weight: bold;
+            font-size: 12px;
+            line-height: 1;
+            margin-top: 2px;
+        }
+
+        .card-content li.checked:before {
+            content: "✓";
+            background: #0066cc;
+            color: white;
+        }
+
+        .item-text {
+            display: block;
+        }
+
+        .item-title {
+            display: block;
+            font-weight: 600;
+            color: #222;
+            margin-bottom: 6px;
+        }
+
+        .item-description {
+            display: block;
+            color: #555;
+            line-height: 1.5;
+            font-size: 0.92em;
+        }
+
+        .card-content li:last-child {
+            border-bottom: none;
+        }
+
+        .toggle-icon {
+            display: inline-block;
+            transition: transform 0.3s;
+        }
+
+        .card.active .toggle-icon {
+            transform: rotate(180deg);
+        }
+
+        .bottom-section {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .bottom-section h2 {
+            color: #0066cc;
+            margin-bottom: 20px;
+            font-size: 1.8em;
+            font-weight: 600;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            color: #333;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        .form-group input,
+        .form-group textarea,
+        .form-group select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            font-size: 1em;
+            font-family: inherit;
+            transition: border-color 0.3s;
+        }
+
+        .form-group input:focus,
+        .form-group textarea:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .form-group textarea {
+            resize: vertical;
+            min-height: 100px;
+        }
+
+        .button-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        button {
+            padding: 12px 30px;
+            border: none;
+            border-radius: 5px;
+            font-size: 1em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: #0066cc;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #004d99;
+            transform: scale(1.02);
+            box-shadow: 0 4px 12px rgba(0, 102, 204, 0.3);
+        }
+
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #333;
+            border: 2px solid #ddd;
+        }
+
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+
+        .results-section {
+            margin-top: 30px;
+            display: none;
+        }
+
+        .results-section.active {
+            display: block;
+        }
+
+        .result-box {
+            background: #f9f9f9;
+            border-left: 4px solid #0066cc;
+            padding: 20px;
+            border-radius: 5px;
+            margin-top: 15px;
+        }
+
+        .result-box h4 {
+            color: #0066cc;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+
+        .result-box p {
+            color: #666;
+            line-height: 1.6;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .stat-box {
+            background: #003d99;
+            color: white;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+            border: 2px solid #0066cc;
+        }
+
+        .stat-box .number {
+            font-size: 2em;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .stat-box .label {
+            font-size: 0.9em;
+            opacity: 0.9;
+        }
+
+        footer {
+            text-align: center;
+            color: white;
+            margin-top: 30px;
+            padding: 20px;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 30px;
+            background: #e0e0e0;
+            border-radius: 15px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: #0066cc;
+            width: 0%;
+            transition: width 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+
+        @media (max-width: 768px) {
+            .grid,
+            .grid.has-active {
+                display: grid;
+                grid-template-columns: 1fr;
+            }
+
+            .grid.has-active .card,
+            .grid.has-active .card.active {
+                flex: none;
+                max-width: none;
+                transform: none;
+            }
+
+            .grid.has-active .card:not(.active) .card-header {
+                min-height: auto;
+                padding: 18px 20px;
+                font-size: 1em;
+            }
+
+            .grid.has-active .card:not(.active) .card-header span:first-child {
+                display: block;
+                white-space: normal;
+            }
+
+            header h1 {
+                font-size: 1.8em;
+            }
+
+            .button-group {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>EVCSDS İş Paketi Takip Sayfası</h1>
+        </header>
+
+        <div class="grid">
+            <!-- İş Paketi 1 -->
+            <div class="card">
+                <div class="card-header">
+                    <span>İş Paketi 1: Gereksinim Analizi</span>
+                    <span class="toggle-icon">▼</span>
+                </div>
+                <div class="card-content">
+                    <ul>
+                        <li class="checked">
+                            <span class="item-text">
+                                <span class="item-title">1.1. IEC 62196 Standart Analizi</span>
+                                <span class="item-description">Bu standart aslında dünyadaki elektrikli araçların soket tiplerini belirliyor. Bizim projede Chargetrip API'den araçları çekerken karşımıza Type 2, CCS gibi terimler çıkacak. Hangi arabanın hangi sokete sahip olduğunu ve bunların kaç kW güçle şarj olabileceğini bu standardın dökümanlarına bakarak kendi veritabanımıza kural olarak ekleyeceğiz.</span>
+                            </span>
+                        </li>
+                        <li class="checked">
+                            <span class="item-text">
+                                <span class="item-title">1.2. TSE Yerel Standartları</span>
+                                <span class="item-description">Türkiye'de eve şarj istasyonu kurmanın bazı yasal kuralları ve yangın yönetmelikleri var. Yarın öbür gün kullanıcıya "şunu kurabilirsin" dediğimizde mevzuata aykırı bir şey önermemek için TSE'nin standartlarını incelememiz lazım. Kurulum önerisi yaparken projemizin arkasına bu kuralları kod olarak gömeceğiz.</span>
+                            </span>
+                        </li>
+                        <li class="checked">
+                            <span class="item-text">
+                                <span class="item-title">1.3. Monofaz Sistem Parametreleri</span>
+                                <span class="item-description">Monofaz dediğimiz şey bizim evlerdeki klasik tek fazlı 220V elektrik. Görüntü işleme modelimiz kullanıcının sayacını monofaz olarak tespit ederse, şarj gücü sınırını otomatik olarak maksimum 7.4 kW (32 Amper) civarına çekeceğiz. Çünkü evdeki tesisat daha fazlasını kaldıramaz, zorlarsak şalter atar.</span>
+                            </span>
+                        </li>
+                        <li class="checked">
+                            <span class="item-text">
+                                <span class="item-title">1.4. Trifaz Sistem Parametreleri</span>
+                                <span class="item-description">Trifaz ise sanayi tipi veya yeni binalardaki 380V-400V olan güçlü 3 fazlı sistem. Eğer kullanıcının sayacı trifaz çıkarsa işimiz çok rahatlıyor çünkü bu altyapı 11 kW veya 22 kW hızlı şarj cihazlarını destekleyebilir. Karar motorumuzda bu parametreyi alan kullanıcılara daha yüksek hızlı cihazlar önerebileceğiz.</span>
+                            </span>
+                        </li>
+                        <li class="checked">
+                            <span class="item-text">
+                                <span class="item-title">1.5. Akım/Gerilim Karakteristikleri</span>
+                                <span class="item-description">Araba şarj olurken şebekeden çok ciddi akım (Amper) çekiyor. Evdeki fırın, klima veya çamaşır makinesi aynı anda çalışırsa toplam çekilen akım evin sınırını aşabilir. Risk analizi motorunu yazarken voltaj düşümlerini ve akım limitlerini hesaplamak için bu elektriksel formülleri kullanacağız.</span>
+                            </span>
+                        </li>
+                        <li class="checked">
+                            <span class="item-text">
+                                <span class="item-title">1.6. Rakip Yazılım Karşılaştırması</span>
+                                <span class="item-description">Piyasada ZES, Eşarj veya PlugShare gibi bir sürü harita uygulaması var ama hepsi sadece "istasyon şurada git şarj et" diyor. Hiçbiri kullanıcının evindeki faturayı veya sayacı tarayıp "senin evine şu cihaz uyar" diye bir analiz yapmıyor. Biz bu karşılaştırmayı yaparak projemizin (EVCSDS) piyasadaki bu boşluğu doldurduğunu göstereceğiz.</span>
+                            </span>
+                        </li>
+                        <li class="checked">
+                            <span class="item-text">
+                                <span class="item-title">1.7. Pazar Analiz Raporu</span>
+                                <span class="item-description">Türkiye'de elektrikli araç satışları (özellikle Togg, Tesla vb.) acayip artıyor ve herkes arabasını dışarıda pahalıya şarj etmek yerine evinde ucuza şarj etmek istiyor. Biz de internetteki haberlerden ve verilerden güncel araç sayılarını toplayıp, projemizin ne kadar büyük ve ticari bir ihtiyaca hitap ettiğini bu raporda sayılarla açıklayacağız.</span>
+                            </span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- İş Paketi 2 -->
+            <div class="card">
+                <div class="card-header">
+                    <span>İş Paketi 2: Veri Toplama</span>
+                    <span class="toggle-icon">▼</span>
+                </div>
+                <div class="card-content">
+                    <ul>
+                        <li>Dijital Sayaç Görüntüleri</li>
+                        <li>Mekanik Sayaç Arşivi</li>
+                        <li>Monofaz Sayaç Fotoğrafları</li>
+                        <li>Trifaz Sayaç Fotoğrafları</li>
+                        <li>Fatura Format Veritabanı</li>
+                        <li>Anonimleştirilmiş Belge Seti</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- İş Paketi 3 -->
+            <div class="card">
+                <div class="card-header">
+                    <span>İş Paketi 3: Görüntü İşleme</span>
+                    <span class="toggle-icon">▼</span>
+                </div>
+                <div class="card-content">
+                    <ul>
+                        <li>Görüntü Ölçeklendirmesi</li>
+                        <li>Gürültü Temizleme</li>
+                        <li>Veri Artırma (Augmentation)</li>
+                        <li>MobileNet Mimarisi</li>
+                        <li>ResNet Transfer Learning</li>
+                        <li>Eğitim ve Doğrulama</li>
+                        <li>Hiperparametre Optimizasyonu</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- İş Paketi 4 -->
+            <div class="card">
+                <div class="card-header">
+                    <span>İş Paketi 4: Belge Analizi</span>
+                    <span class="toggle-icon">▼</span>
+                </div>
+                <div class="card-content">
+                    <ul>
+                        <li>OCR Pipeline Kurulumu</li>
+                        <li>Tesseract Entegrasyonu</li>
+                        <li>Görüntüden Metne Dönüşüm</li>
+                        <li>Alan Tespiti ve Çıkarım</li>
+                        <li>Regex Tabanlı Veri Çekme</li>
+                        <li>Sözleşme Gücü Analizi</li>
+                        <li>Tüketim Değeri Validasyonu</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- İş Paketi 5 -->
+            <div class="card">
+                <div class="card-header">
+                    <span>İş Paketi 5: Karar Destek Motoru</span>
+                    <span class="toggle-icon">▼</span>
+                </div>
+                <div class="card-content">
+                    <ul>
+                        <li>Uyumluluk Matrisi Tasarımı</li>
+                        <li>Güç Limiti Analizi</li>
+                        <li>Şarj Hızı Optimizasyonu</li>
+                        <li>Aşırı Yüklenme Tespiti</li>
+                        <li>Güvenlik Algoritmaları</li>
+                        <li>Cihaz Tipi Seçimi</li>
+                        <li>Kablo Seçim Önerisi</li>
+                        <li>Chargetrip API Entegrasyonu</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- İş Paketi 6 -->
+            <div class="card">
+                <div class="card-header">
+                    <span>İş Paketi 6: Web Platformu</span>
+                    <span class="toggle-icon">▼</span>
+                </div>
+                <div class="card-content">
+                    <ul>
+                        <li>Kullanıcı Arayüzü Tasarımı</li>
+                        <li>Dosya Yükleme Modülü</li>
+                        <li>Sonuç Ekranları</li>
+                        <li>Backend API Geliştirme</li>
+                        <li>Model Entegrasyonu</li>
+                        <li>PDF Raporlama Servisi</li>
+                        <li>İndirilebilir Sonuçlar</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- İş Paketi 7 -->
+            <div class="card">
+                <div class="card-header">
+                    <span>İş Paketi 7: Test ve Doğrulama</span>
+                    <span class="toggle-icon">▼</span>
+                </div>
+                <div class="card-content">
+                    <ul>
+                        <li>Birim Testleri</li>
+                        <li>Sistem Testleri</li>
+                        <li>Entegrasyon Testleri</li>
+                        <li>Performans Ölçümü</li>
+                        <li>Confusion Matrix Analizi</li>
+                        <li>Hata Payı Hesaplaması</li>
+                        <li>Sistem Optimizasyonu</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p>© 2026 EV Şarj İstasyonu Analiz Platformu | Tüm Hakları Saklıdır</p>
+        </footer>
+    </div>
+
+    <script>
+        // Kart açılır/kapanır işlevi
+        const grid = document.querySelector('.grid');
+        const cards = document.querySelectorAll('.card');
+
+        cards.forEach(card => {
+            card.addEventListener('click', function() {
+                const wasActive = this.classList.contains('active');
+
+                cards.forEach(otherCard => {
+                    otherCard.classList.remove('active');
+                });
+
+                if (!wasActive) {
+                    this.classList.add('active');
+                    grid.classList.add('has-active');
+                } else {
+                    grid.classList.remove('has-active');
+                }
+            });
+        });
+    </script>
+</body>
+</html>
